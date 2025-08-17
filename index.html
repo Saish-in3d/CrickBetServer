@@ -1,291 +1,334 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Video → Timestamp Events → JSONBlob Updater</title>
-  <style>
-    :root{
-      --bg:#0b0d10; --panel:#12161b; --muted:#8b98a5; --text:#e6edf3; --ok:#2ecc71; --warn:#f39c12; --err:#e74c3c; --accent:#6ea8fe;
-      --radius:16px; --shadow:0 10px 30px rgba(0,0,0,.35);
-    }
-    html,body{height:100%;background:var(--bg);color:var(--text);font:14px/1.5 system-ui, Segoe UI, Roboto, Helvetica, Arial, Apple Color Emoji, Noto Color Emoji, "Segoe UI Emoji";}
-    .wrap{max-width:1100px;margin:24px auto;padding:0 16px;}
-    .card{background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;border:1px solid rgba(255,255,255,.06)}
-    header{padding:18px 20px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;gap:12px;align-items:center;justify-content:space-between}
-    header h1{font-size:16px;margin:0;font-weight:600}
-    header .links a{color:var(--muted);text-decoration:none;margin-left:14px}
-    header .links a:hover{color:var(--text)}
-    .grid{display:grid;grid-template-columns: 1.2fr .8fr; gap:20px; padding:20px}
-    @media (max-width:980px){.grid{grid-template-columns:1fr}}
-    video{width:100%;height:auto;border-radius:12px;background:#0a0a0a;display:block}
-    .panel{background:#0f1318;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:12px 12px 6px}
-    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
-    label{font-size:12px;color:var(--muted)}
-    .btn{appearance:none;border:1px solid rgba(255,255,255,.12);background:#121821;color:var(--text);padding:8px 12px;border-radius:10px;cursor:pointer}
-    .btn:hover{background:#17202a}
-    .btn:disabled{opacity:.5;cursor:not-allowed}
-    .btn.primary{border-color:transparent;background:linear-gradient(90deg,#5b8cff,#7aa8ff)}
-    .kv{display:grid;grid-template-columns:140px 1fr; gap:6px 12px; font-size:13px;margin:8px 0}
-    .kv div:nth-child(odd){color:var(--muted)}
-    .log{height:220px;overflow:auto;background:#0a0d11;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:10px;font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;font-size:12px;}
-    .log .line{white-space:pre-wrap;margin:0 0 6px}
-    .log .ok{color:var(--ok)}
-    .log .warn{color:var(--warn)}
-    .log .err{color:var(--err)}
-    .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:#0e1217;font-size:12px;color:var(--muted)}
-    .badge.ok{color:var(--ok);border-color:rgba(46,204,113,.4)}
-    .badge.err{color:var(--err);border-color:rgba(231,76,60,.4)}
-    .overlay{ position:relative }
-    .overlay .flag{
-      position:absolute;bottom:10px;left:10px;background:#000a;border:1px solid rgba(255,255,255,.12);
-      border-radius:10px;padding:8px 10px;font-weight:600;backdrop-filter: blur(3px);
-    }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="card">
-      <header>
-        <h1>🎬 Video → Timestamp Events → JSONBlob Updater</h1>
-        <div class="links">
-          <a href="https://jsonblob.com/api/jsonBlob/1406225213049462784" target="_blank">Open Source JSON</a>
-          <a href="https://jsonblob.com/api/jsonBlob/1406234849446125568" target="_blank">Open Destination JSON</a>
-          <a href="https://github.com/new" target="_blank">Host on GitHub Pages</a>
-        </div>
-      </header>
-
-      <div class="grid">
-        <section>
-          <div class="overlay">
-            <video id="vid" controls playsinline crossorigin="anonymous">
-              <source src="https://saishsakharkar.in/wp-content/uploads/2025/08/MI_RCB_1_15.mp4" type="video/mp4" />
-              Your browser does not support the video tag.
-            </video>
-            <div id="betFlag" class="flag" hidden>🔒 Betting Locked</div>
-          </div>
-
-          <div class="row" style="margin-top:10px">
-            <button id="reloadBtn" class="btn">↻ Reload timestamps</button>
-            <button id="resetBtn" class="btn">Reset fired events</button>
-            <button id="simulateBtn" class="btn">Simulate next event</button>
-            <span id="srcBadge" class="badge">Source: 0 items</span>
-            <span id="destBadge" class="badge">Last update: —</span>
-          </div>
-
-          <div class="panel">
-            <div class="kv">
-              <div>Current time</div><div id="kv_ct">0.00s</div>
-              <div>Next timestamp</div><div id="kv_next">—</div>
-              <div>Playback rate</div><div id="kv_rate">1.0×</div>
-              <div>Fired / Total</div><div id="kv_counts">0 / 0</div>
-            </div>
-          </div>
-
-          <div class="log" id="log" aria-live="polite" aria-label="Event log"></div>
-        </section>
-
-        <aside>
-          <div class="panel">
-            <h3 style="margin:6px 6px 2px;font-size:14px">Timestamps (from source)</h3>
-            <div id="tsList" style="max-height:420px;overflow:auto;padding:6px 2px 10px"></div>
-          </div>
-
-          <div class="panel" style="margin-top:12px">
-            <h3 style="margin:6px 6px 8px;font-size:14px">Notes</h3>
-            <ul style="margin:0 0 4px 18px;color:var(--muted);font-size:12px;line-height:1.6">
-              <li>Events fire when <em>video.currentTime ≥ timestamp</em> (with a small tolerance) and only once per page load.</li>
-              <li>Each event <strong>PUT</strong>s <code>{ time, isbettinglocked, ballnumber }</code> to the destination JSONBlob.</li>
-              <li>If you seek back to earlier times, already-fired events will not refire unless you click “Reset fired events”.</li>
-            </ul>
-          </div>
-        </aside>
-      </div>
-    </div>
-  </div>
-
-  <script>
-  (function(){
-    const SOURCE_URL = 'https://jsonblob.com/api/jsonBlob/1406225213049462784';
-    const DEST_URL   = 'https://jsonblob.com/api/jsonBlob/1406234849446125568';
-
-    const video = document.getElementById('vid');
-    const logEl = document.getElementById('log');
-    const tsList = document.getElementById('tsList');
-
-    const betFlag = document.getElementById('betFlag');
-
-    const kvCT = document.getElementById('kv_ct');
-    const kvNext = document.getElementById('kv_next');
-    const kvRate = document.getElementById('kv_rate');
-    const kvCounts = document.getElementById('kv_counts');
-
-    const srcBadge = document.getElementById('srcBadge');
-    const destBadge = document.getElementById('destBadge');
-
-    const reloadBtn = document.getElementById('reloadBtn');
-    const resetBtn = document.getElementById('resetBtn');
-    const simulateBtn = document.getElementById('simulateBtn');
-
-    let timestamps = []; // sorted by time asc
-    const fired = new Set(); // keys: `${time}|${ballnumber}`
-    let lastDestStatus = '—';
-
-    // Fire tolerance in seconds (covers coarse timeupdate resolution & drift)
-    const EPS = 0.08;
-
-    function log(msg, cls){
-      const line = document.createElement('div');
-      line.className = 'line' + (cls?(' ' + cls):'');
-      const now = new Date().toLocaleTimeString();
-      line.textContent = `[${now}] ${msg}`;
-      logEl.appendChild(line);
-      logEl.scrollTop = logEl.scrollHeight;
-    }
-
-    function renderList(){
-      tsList.innerHTML = '';
-      timestamps.forEach((t,i)=>{
-        const k = keyOf(t);
-        const row = document.createElement('div');
-        row.style.display='grid';
-        row.style.gridTemplateColumns='64px 1fr';
-        row.style.gap='10px';
-        row.style.alignItems='center';
-        row.style.padding='6px 8px';
-        row.style.border='1px solid rgba(255,255,255,.06)';
-        row.style.borderRadius='10px';
-        row.style.margin='6px 2px';
-        row.style.background = fired.has(k) ? 'rgba(46,204,113,.08)' : 'transparent';
-        row.innerHTML = `
-          <div style="font-weight:700">${t.time.toFixed(2)}s</div>
-          <div style="color:var(--muted)">
-            ball: <b style="color:var(--text)">${t.ballnumber}</b>
-            &nbsp;•&nbsp; locked: <b style="color:${t.isbettinglocked?'#e74c3c':'#2ecc71'}">${t.isbettinglocked}</b>
-          </div>`;
-        tsList.appendChild(row);
-      });
-      srcBadge.textContent = `Source: ${timestamps.length} item${timestamps.length===1?'':'s'}`;
-      kvCounts.textContent = `${fired.size} / ${timestamps.length}`;
-      updateNextLabel();
-    }
-
-    function keyOf(t){
-      return `${t.time}|${t.ballnumber}`;
-    }
-
-    async function loadSource(){
-      try{
-        log('Fetching source timestamps…');
-        const res = await fetch(SOURCE_URL, {cache:'no-store'});
-        if(!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if(!data || !Array.isArray(data.timestamps)) throw new Error('Unexpected JSON shape. Expected { timestamps: [...] }');
-        timestamps = data.timestamps
-          .filter(x=> Number.isFinite(x.time))
-          .map(x=> ({ time: Number(x.time), isbettinglocked: !!x.isbettinglocked, ballnumber: Number(x.ballnumber)||0 }))
-          .sort((a,b)=>a.time-b.time);
-        fired.clear();
-        renderList();
-        log(`Loaded ${timestamps.length} timestamp(s).`, 'ok');
-      }catch(err){
-        log(`Failed to load source: ${err.message}`, 'err');
-      }
-    }
-
-    async function updateDestination(payload){
-      const body = JSON.stringify({
-        time: payload.time,
-        isbettinglocked: payload.isbettinglocked,
-        ballnumber: payload.ballnumber
-      });
-      try{
-        const res = await fetch(DEST_URL, {
-          method:'PUT',
-          headers:{'Content-Type':'application/json'},
-          body
-        });
-        lastDestStatus = res.ok ? `OK ${res.status}` : `HTTP ${res.status}`;
-        const cls = res.ok ? 'ok' : 'warn';
-        log(`PUT → destination: ${lastDestStatus} — ${body}`, cls);
-        destBadge.textContent = `Last update: ${new Date().toLocaleTimeString()} (${lastDestStatus})`;
-      }catch(err){
-        lastDestStatus = err.message;
-        log(`PUT failed: ${err.message}`, 'err');
-        destBadge.textContent = `Last update: error`;
-      }
-    }
-
-    function updateNextLabel(){
-      const ct = video.currentTime || 0;
-      const next = timestamps.find(t=>!fired.has(keyOf(t)) && t.time > ct - EPS);
-      kvNext.textContent = next ? `${next.time.toFixed(2)}s (ball ${next.ballnumber})` : '—';
-    }
-
-    function updateBetFlag(){
-      // Show the last-known lock state at/behind current time
-      const ct = video.currentTime || 0;
-      let last = null;
-      for(const t of timestamps){
-        if(t.time <= ct + EPS) last = t; else break;
-      }
-      if(last){
-        betFlag.hidden = false;
-        betFlag.textContent = last.isbettinglocked ? '🔒 Betting Locked' : '🔓 Betting Open';
-        betFlag.style.borderColor = last.isbettinglocked ? 'rgba(231,76,60,.5)' : 'rgba(46,204,113,.5)';
-        betFlag.style.color = last.isbettinglocked ? '#e74c3c' : '#2ecc71';
-      } else {
-        betFlag.hidden = true;
-      }
-    }
-
-    function onTick(){
-      const ct = video.currentTime || 0;
-      kvCT.textContent = `${ct.toFixed(2)}s`;
-      kvRate.textContent = `${video.playbackRate.toFixed(2)}×`;
-
-      for(const t of timestamps){
-        const k = keyOf(t);
-        if(!fired.has(k) && ct + EPS >= t.time){
-          fired.add(k);
-          kvCounts.textContent = `${fired.size} / ${timestamps.length}`;
-          updateDestination(t);
-          renderList();
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Timestamp Trigger</title>
+    <!-- Use Tailwind CSS for a clean and modern design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use the Inter font -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
         }
-      }
-      updateNextLabel();
-      updateBetFlag();
-    }
+        /* Custom styles for the mute/unmute button */
+        #muteButton {
+            transition: all 0.2s ease-in-out;
+        }
+        /* Custom styles for the scrollable log area */
+        #logContainer {
+            max-height: 240px;
+            overflow-y: auto;
+            scrollbar-width: thin; /* For Firefox */
+            scrollbar-color: #9ca3af #f3f4f6; /* For Firefox */
+        }
+        #logContainer::-webkit-scrollbar {
+            width: 8px; /* For Chrome, Safari, and Opera */
+        }
+        #logContainer::-webkit-scrollbar-track {
+            background: #f3f4f6;
+            border-radius: 10px;
+        }
+        #logContainer::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 10px;
+            border: 2px solid #f3f4f6;
+        }
+    </style>
+</head>
+<body class="bg-neutral-100 p-6 antialiased">
 
-    // UI actions
-    reloadBtn.addEventListener('click', loadSource);
-    resetBtn.addEventListener('click', ()=>{ fired.clear(); renderList(); log('Fired events reset.', 'warn'); });
-    simulateBtn.addEventListener('click', ()=>{
-      const next = timestamps.find(t=>!fired.has(keyOf(t)));
-      if(next){
-        fired.add(keyOf(next));
-        kvCounts.textContent = `${fired.size} / ${timestamps.length}`;
-        updateDestination(next);
-        renderList();
-      } else {
-        log('No pending timestamps to simulate.', 'warn');
-      }
-    });
+    <div class="max-w-4xl mx-auto space-y-6">
 
-    // Video events
-    video.addEventListener('timeupdate', onTick);
-    video.addEventListener('ratechange', ()=>{ kvRate.textContent = `${video.playbackRate.toFixed(2)}×`; });
-    video.addEventListener('seeked', ()=>{ onTick(); log(`Seeked to ${video.currentTime.toFixed(2)}s`); });
-    video.addEventListener('loadedmetadata', ()=>{ log(`Video loaded. Duration: ${isFinite(video.duration)?video.duration.toFixed(2)+'s':'unknown'}`,'ok'); });
-    video.addEventListener('error', ()=>{
-      const code = (video.error && video.error.code) || 'unknown';
-      log(`❌ Video error — code ${code}. Check URL/MIME/CORS/permissions.`, 'err');
-    });
+        <h1 class="text-3xl font-extrabold text-neutral-800 tracking-tight">Video Event Trigger</h1>
 
-    // Initial boot
-    loadSource();
-    log('Ready. Click ▶ to start playback.');
-  })();
-  </script>
+        <!-- Main Video Player -->
+        <video id="videoPlayer" controls muted playsinline preload="auto" class="w-full aspect-video rounded-2xl shadow-xl border border-neutral-200">
+            <source src="https://saishsakharkar.in/wp-content/uploads/2025/08/MI_RCB_1_15.mp4" type="video/mp4" />
+            Your browser does not support the video tag.
+        </video>
+
+        <!-- Control Buttons -->
+        <div class="flex flex-col sm:flex-row gap-3">
+            <button id="reloadButton" class="flex-1 px-5 py-3 rounded-xl bg-white text-neutral-800 font-semibold shadow-md hover:shadow-lg transition-shadow duration-200">
+                Reload Timestamps
+            </button>
+            <button id="muteButton" class="flex-1 px-5 py-3 rounded-xl bg-white text-neutral-800 font-semibold shadow-md hover:shadow-lg transition-shadow duration-200">
+                Unmute
+            </button>
+        </div>
+
+        <!-- Next Event Information -->
+        <div class="bg-white p-6 rounded-2xl shadow-md border border-neutral-200">
+            <h2 class="font-bold text-neutral-700 text-lg mb-2">Next Event</h2>
+            <div id="nextEventInfo" class="text-sm text-neutral-600 space-y-1">
+                <p><strong>Time:</strong> <span id="nextEventTime">--</span></p>
+                <p><strong>Is Betting Locked:</strong> <span id="nextEventBettingLocked">--</span></p>
+                <p><strong>Ball Number:</strong> <span id="nextEventBallNumber">--</span></p>
+            </div>
+        </div>
+
+        <!-- Event Log -->
+        <div class="bg-white p-6 rounded-2xl shadow-md border border-neutral-200">
+            <h2 class="font-bold text-neutral-700 text-lg mb-2">Event Log</h2>
+            <div id="logContainer" class="max-h-60 overflow-y-auto bg-neutral-50 rounded-lg p-3 text-sm border border-neutral-200">
+                <ul id="logList" class="text-xs font-mono text-neutral-500 space-y-1">
+                    <!-- Log messages will be appended here -->
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript logic -->
+    <script>
+        // --- MEDIA CONFIG ---
+        const VIDEO_SRC = "https://saishsakharkar.in/wp-content/uploads/2025/08/MI_RCB_1_15.mp4";
+
+        // --- BACKEND ENDPOINTS ---
+        const DIRECT_SOURCE = "https://jsonblob.com/api/jsonBlob/1406225213049462784";
+        const DIRECT_DEST = "https://jsonblob.com/api/jsonBlob/1406234849446125568";
+
+        // --- OFFLINE DATA ---
+        // Timestamps are now in minute.seconds format.
+        const OFFLINE_SAMPLE = {
+            timestamps: [
+                { time: 0.10, isbettinglocked: false, ballnumber: 1 },
+                { time: 0.18, isbettinglocked: true, ballnumber: 1 },
+                { time: 0.25, isbettinglocked: false, ballnumber: 2 },
+                { time: 0.27, isbettinglocked: true, ballnumber: 2 },
+                { time: 0.50, isbettinglocked: false, ballnumber: 3 },
+                { time: 0.52, isbettinglocked: true, ballnumber: 3 },
+                { time: 1.15, isbettinglocked: false, ballnumber: 4 }, // Example with minutes
+                { time: 1.17, isbettinglocked: true, ballnumber: 4 },
+            ],
+        };
+
+        // --- APP CONFIG ---
+        const POLL_INTERVAL_MS = 100;
+        const MATCH_TOLERANCE_S = 0.05;
+
+        // --- GLOBAL STATE ---
+        let timestamps = [];
+        let firedSet = new Set();
+        let pollTimer = null;
+        let nextIndex = 0;
+        let isMuted = true;
+
+        // --- DOM ELEMENTS ---
+        const videoPlayer = document.getElementById('videoPlayer');
+        const muteButton = document.getElementById('muteButton');
+        const reloadButton = document.getElementById('reloadButton');
+        const logList = document.getElementById('logList');
+        const nextEventTimeSpan = document.getElementById('nextEventTime');
+        const nextEventBettingLockedSpan = document.getElementById('nextEventBettingLocked');
+        const nextEventBallNumberSpan = document.getElementById('nextEventBallNumber');
+
+        /**
+         * Appends a new message to the event log.
+         * @param {string} msg - The message to log.
+         */
+        const appendLog = (msg) => {
+            const stamp = new Date().toLocaleTimeString();
+            const li = document.createElement('li');
+            li.textContent = `[${stamp}] ${msg}`;
+            // Prepend the new log item to the list
+            logList.insertBefore(li, logList.firstChild);
+        };
+
+        /**
+         * Converts a minute.seconds format timestamp string to total seconds.
+         * @param {number} timestamp - The timestamp in minute.seconds format (e.g., 1.30).
+         * @returns {number} The total time in seconds.
+         */
+        const parseTimestampToSeconds = (timestamp) => {
+            const minutes = Math.floor(timestamp);
+            const seconds = (timestamp - minutes) * 100;
+            return (minutes * 60) + seconds;
+        };
+
+        /**
+         * Converts a total seconds value to a minute:seconds display format.
+         * @param {number} totalSeconds - The total time in seconds.
+         * @returns {string} The formatted time string (e.g., "01:15").
+         */
+        const formatSecondsToMinutesSeconds = (totalSeconds) => {
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = Math.floor(totalSeconds % 60);
+            const formattedMinutes = String(minutes).padStart(2, '0');
+            const formattedSeconds = String(seconds).padStart(2, '0');
+            return `${formattedMinutes}:${formattedSeconds}`;
+        };
+
+        /**
+         * Updates the "Next Event" display in the UI.
+         * @param {object} event - The next event object or null if none.
+         */
+        const updateNextEventUI = (event) => {
+            if (event) {
+                const formattedTime = formatSecondsToMinutesSeconds(event.time);
+                nextEventTimeSpan.textContent = formattedTime;
+                nextEventBettingLockedSpan.textContent = String(event.isbettinglocked);
+                nextEventBallNumberSpan.textContent = event.ballnumber;
+            } else {
+                nextEventTimeSpan.textContent = '--';
+                nextEventBettingLockedSpan.textContent = '--';
+                nextEventBallNumberSpan.textContent = '--';
+            }
+        };
+
+        /**
+         * Asynchronously fetches timestamp data from the source API.
+         * Falls back to offline sample data on failure.
+         */
+        const loadTimestamps = async () => {
+            try {
+                const response = await fetch(DIRECT_SOURCE);
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+                
+                // Convert timestamps to total seconds and sort
+                timestamps = data.timestamps.map(ts => ({
+                    ...ts,
+                    time: parseTimestampToSeconds(ts.time)
+                })).sort((a, b) => a.time - b.time);
+
+                // Reset state
+                firedSet = new Set();
+                nextIndex = 0;
+
+                appendLog(`Successfully loaded ${timestamps.length} timestamps.`);
+                updateNextEventUI(timestamps[nextIndex]);
+
+            } catch (error) {
+                appendLog(`Failed to fetch from source. Using offline sample.`);
+                
+                // Convert offline sample timestamps to total seconds and sort
+                timestamps = OFFLINE_SAMPLE.timestamps.map(ts => ({
+                    ...ts,
+                    time: parseTimestampToSeconds(ts.time)
+                })).sort((a, b) => a.time - b.time);
+
+                // Reset state for offline use
+                firedSet = new Set();
+                nextIndex = 0;
+                
+                updateNextEventUI(timestamps[nextIndex]);
+            }
+        };
+
+        /**
+         * Sends a PUT request to the destination API with event data.
+         * @param {object} eventData - The event to send.
+         */
+        const updateDestination = async (eventData) => {
+            try {
+                await fetch(DIRECT_DEST, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(eventData),
+                });
+                appendLog(`Updated destination at ${eventData.time}s`);
+            } catch (error) {
+                appendLog(`Failed to update destination: ${error.message}`);
+            }
+        };
+
+        /**
+         * Recomputes the next event index, typically after a video seek.
+         * @param {number} currentTime - The video's current playback time.
+         */
+        const recomputeNextIndex = (currentTime) => {
+            let foundIndex = timestamps.length;
+            for (let i = 0; i < timestamps.length; i++) {
+                if (timestamps[i].time >= currentTime - MATCH_TOLERANCE_S && !firedSet.has(i)) {
+                    foundIndex = i;
+                    break;
+                }
+            }
+            nextIndex = foundIndex;
+            updateNextEventUI(timestamps[nextIndex]);
+            appendLog(`Recomputed next event index to ${nextIndex} after seek.`);
+        };
+
+        /**
+         * Clears the polling timer if it's running.
+         */
+        const clearPoll = () => {
+            if (pollTimer) {
+                clearInterval(pollTimer);
+            }
+        };
+
+        /**
+         * Starts the main polling loop to check for timestamps.
+         */
+        const startPoll = () => {
+            clearPoll();
+            pollTimer = setInterval(() => {
+                const currentTime = videoPlayer.currentTime || 0;
+                let idx = nextIndex;
+
+                // Check if we need to recompute the index (e.g., if the user seeks forward)
+                if (idx >= timestamps.length || (timestamps[idx] && currentTime > timestamps[idx].time + MATCH_TOLERANCE_S)) {
+                    recomputeNextIndex(currentTime);
+                    idx = nextIndex;
+                }
+
+                const event = timestamps[idx];
+                if (!event) {
+                    return; // No more events to fire
+                }
+
+                // Check if the current time matches the next event's time
+                if (currentTime + MATCH_TOLERANCE_S >= event.time && !firedSet.has(idx)) {
+                    firedSet.add(idx);
+                    updateDestination(event);
+                    nextIndex++;
+                    updateNextEventUI(timestamps[nextIndex]); // Update UI for the new next event
+                }
+            }, POLL_INTERVAL_MS);
+        };
+
+        /**
+         * Toggles the video's muted state and updates the button text.
+         */
+        const toggleMute = () => {
+            isMuted = !isMuted;
+            videoPlayer.muted = isMuted;
+            muteButton.textContent = isMuted ? "Unmute" : "Mute";
+        };
+
+        // --- EVENT LISTENERS ---
+        videoPlayer.addEventListener("play", () => {
+            appendLog("Video started playing.");
+            startPoll();
+        });
+
+        videoPlayer.addEventListener("pause", () => {
+            appendLog("Video paused.");
+            clearPoll();
+        });
+
+        videoPlayer.addEventListener("seeked", () => {
+            recomputeNextIndex(videoPlayer.currentTime || 0);
+        });
+
+        reloadButton.addEventListener("click", () => {
+            loadTimestamps();
+        });
+
+        muteButton.addEventListener("click", () => {
+            toggleMute();
+        });
+
+        // --- INITIALIZATION ---
+        // Load timestamps when the page is ready
+        window.addEventListener('load', () => {
+            loadTimestamps();
+            appendLog("Application initialized. Awaiting video playback.");
+        });
+    </script>
 </body>
 </html>
