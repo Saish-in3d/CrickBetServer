@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Video → Timestamp Events → JSONBlob Updater</title>
+  <style>
+    :root{
+      --bg:#0b0d10; --panel:#12161b; --muted:#8b98a5; --text:#e6edf3; --ok:#2ecc71; --warn:#f39c12; --err:#e74c3c; --accent:#6ea8fe;
+      --radius:16px; --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+    html,body{height:100%;background:var(--bg);color:var(--text);font:14px/1.5 system-ui, Segoe UI, Roboto, Helvetica, Arial, Apple Color Emoji, Noto Color Emoji, "Segoe UI Emoji";}
+    .wrap{max-width:1100px;margin:24px auto;padding:0 16px;}
+    .card{background:var(--panel);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;border:1px solid rgba(255,255,255,.06)}
+    header{padding:18px 20px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;gap:12px;align-items:center;justify-content:space-between}
+    header h1{font-size:16px;margin:0;font-weight:600}
+    header .links a{color:var(--muted);text-decoration:none;margin-left:14px}
+    header .links a:hover{color:var(--text)}
+    .grid{display:grid;grid-template-columns: 1.2fr .8fr; gap:20px; padding:20px}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}}
+    video{width:100%;height:auto;border-radius:12px;background:#0a0a0a;display:block}
+    .panel{background:#0f1318;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:12px 12px 6px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+    label{font-size:12px;color:var(--muted)}
+    .btn{appearance:none;border:1px solid rgba(255,255,255,.12);background:#121821;color:var(--text);padding:8px 12px;border-radius:10px;cursor:pointer}
+    .btn:hover{background:#17202a}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .btn.primary{border-color:transparent;background:linear-gradient(90deg,#5b8cff,#7aa8ff)}
+    .kv{display:grid;grid-template-columns:140px 1fr; gap:6px 12px; font-size:13px;margin:8px 0}
+    .kv div:nth-child(odd){color:var(--muted)}
+    .log{height:220px;overflow:auto;background:#0a0d11;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:10px;font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;font-size:12px;}
+    .log .line{white-space:pre-wrap;margin:0 0 6px}
+    .log .ok{color:var(--ok)}
+    .log .warn{color:var(--warn)}
+    .log .err{color:var(--err)}
+    .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:#0e1217;font-size:12px;color:var(--muted)}
+    .badge.ok{color:var(--ok);border-color:rgba(46,204,113,.4)}
+    .badge.err{color:var(--err);border-color:rgba(231,76,60,.4)}
+    .overlay{ position:relative }
+    .overlay .flag{
+      position:absolute;bottom:10px;left:10px;background:#000a;border:1px solid rgba(255,255,255,.12);
+      border-radius:10px;padding:8px 10px;font-weight:600;backdrop-filter: blur(3px);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <h1>🎬 Video → Timestamp Events → JSONBlob Updater</h1>
+        <div class="links">
+          <a href="https://jsonblob.com/api/jsonBlob/1406225213049462784" target="_blank">Open Source JSON</a>
+          <a href="https://jsonblob.com/api/jsonBlob/1406234849446125568" target="_blank">Open Destination JSON</a>
+          <a href="https://github.com/new" target="_blank">Host on GitHub Pages</a>
+        </div>
+      </header>
+
+      <div class="grid">
+        <section>
+          <div class="overlay">
+            <video id="vid" controls playsinline crossorigin="anonymous">
+              <source src="https://saishsakharkar.in/wp-content/uploads/2025/08/MI_RCB_1_15.mp4" type="video/mp4" />
+              Your browser does not support the video tag.
+            </video>
+            <div id="betFlag" class="flag" hidden>🔒 Betting Locked</div>
+          </div>
+
+          <div class="row" style="margin-top:10px">
+            <button id="reloadBtn" class="btn">↻ Reload timestamps</button>
+            <button id="resetBtn" class="btn">Reset fired events</button>
+            <button id="simulateBtn" class="btn">Simulate next event</button>
+            <span id="srcBadge" class="badge">Source: 0 items</span>
+            <span id="destBadge" class="badge">Last update: —</span>
+          </div>
+
+          <div class="panel">
+            <div class="kv">
+              <div>Current time</div><div id="kv_ct">0.00s</div>
+              <div>Next timestamp</div><div id="kv_next">—</div>
+              <div>Playback rate</div><div id="kv_rate">1.0×</div>
+              <div>Fired / Total</div><div id="kv_counts">0 / 0</div>
+            </div>
+          </div>
+
+          <div class="log" id="log" aria-live="polite" aria-label="Event log"></div>
+        </section>
+
+        <aside>
+          <div class="panel">
+            <h3 style="margin:6px 6px 2px;font-size:14px">Timestamps (from source)</h3>
+            <div id="tsList" style="max-height:420px;overflow:auto;padding:6px 2px 10px"></div>
+          </div>
+
+          <div class="panel" style="margin-top:12px">
+            <h3 style="margin:6px 6px 8px;font-size:14px">Notes</h3>
+            <ul style="margin:0 0 4px 18px;color:var(--muted);font-size:12px;line-height:1.6">
+              <li>Events fire when <em>video.currentTime ≥ timestamp</em> (with a small tolerance) and only once per page load.</li>
+              <li>Each event <strong>PUT</strong>s <code>{ time, isbettinglocked, ballnumber }</code> to the destination JSONBlob.</li>
+              <li>If you seek back to earlier times, already-fired events will not refire unless you click “Reset fired events”.</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function(){
+    const SOURCE_URL = 'https://jsonblob.com/api/jsonBlob/1406225213049462784';
+    const DEST_URL   = 'https://jsonblob.com/api/jsonBlob/1406234849446125568';
+
+    const video = document.getElementById('vid');
+    const logEl = document.getElementById('log');
+    const tsList = document.getElementById('tsList');
+
+    const betFlag = document.getElementById('betFlag');
+
+    const kvCT = document.getElementById('kv_ct');
+    const kvNext = document.getElementById('kv_next');
+    const kvRate = document.getElementById('kv_rate');
+    const kvCounts = document.getElementById('kv_counts');
+
+    const srcBadge = document.getElementById('srcBadge');
+    const destBadge = document.getElementById('destBadge');
+
+    const reloadBtn = document.getElementById('reloadBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const simulateBtn = document.getElementById('simulateBtn');
+
+    let timestamps = []; // sorted by time asc
+    const fired = new Set(); // keys: `${time}|${ballnumber}`
+    let lastDestStatus = '—';
+
+    // Fire tolerance in seconds (covers coarse timeupdate resolution & drift)
+    const EPS = 0.08;
+
+    function log(msg, cls){
+      const line = document.createElement('div');
+      line.className = 'line' + (cls?(' ' + cls):'');
+      const now = new Date().toLocaleTimeString();
+      line.textContent = `[${now}] ${msg}`;
+      logEl.appendChild(line);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function renderList(){
+      tsList.innerHTML = '';
+      timestamps.forEach((t,i)=>{
+        const k = keyOf(t);
+        const row = document.createElement('div');
+        row.style.display='grid';
+        row.style.gridTemplateColumns='64px 1fr';
+        row.style.gap='10px';
+        row.style.alignItems='center';
+        row.style.padding='6px 8px';
+        row.style.border='1px solid rgba(255,255,255,.06)';
+        row.style.borderRadius='10px';
+        row.style.margin='6px 2px';
+        row.style.background = fired.has(k) ? 'rgba(46,204,113,.08)' : 'transparent';
+        row.innerHTML = `
+          <div style="font-weight:700">${t.time.toFixed(2)}s</div>
+          <div style="color:var(--muted)">
+            ball: <b style="color:var(--text)">${t.ballnumber}</b>
+            &nbsp;•&nbsp; locked: <b style="color:${t.isbettinglocked?'#e74c3c':'#2ecc71'}">${t.isbettinglocked}</b>
+          </div>`;
+        tsList.appendChild(row);
+      });
+      srcBadge.textContent = `Source: ${timestamps.length} item${timestamps.length===1?'':'s'}`;
+      kvCounts.textContent = `${fired.size} / ${timestamps.length}`;
+      updateNextLabel();
+    }
+
+    function keyOf(t){
+      return `${t.time}|${t.ballnumber}`;
+    }
+
+    async function loadSource(){
+      try{
+        log('Fetching source timestamps…');
+        const res = await fetch(SOURCE_URL, {cache:'no-store'});
+        if(!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if(!data || !Array.isArray(data.timestamps)) throw new Error('Unexpected JSON shape. Expected { timestamps: [...] }');
+        timestamps = data.timestamps
+          .filter(x=> Number.isFinite(x.time))
+          .map(x=> ({ time: Number(x.time), isbettinglocked: !!x.isbettinglocked, ballnumber: Number(x.ballnumber)||0 }))
+          .sort((a,b)=>a.time-b.time);
+        fired.clear();
+        renderList();
+        log(`Loaded ${timestamps.length} timestamp(s).`, 'ok');
+      }catch(err){
+        log(`Failed to load source: ${err.message}`, 'err');
+      }
+    }
+
+    async function updateDestination(payload){
+      const body = JSON.stringify({
+        time: payload.time,
+        isbettinglocked: payload.isbettinglocked,
+        ballnumber: payload.ballnumber
+      });
+      try{
+        const res = await fetch(DEST_URL, {
+          method:'PUT',
+          headers:{'Content-Type':'application/json'},
+          body
+        });
+        lastDestStatus = res.ok ? `OK ${res.status}` : `HTTP ${res.status}`;
+        const cls = res.ok ? 'ok' : 'warn';
+        log(`PUT → destination: ${lastDestStatus} — ${body}`, cls);
+        destBadge.textContent = `Last update: ${new Date().toLocaleTimeString()} (${lastDestStatus})`;
+      }catch(err){
+        lastDestStatus = err.message;
+        log(`PUT failed: ${err.message}`, 'err');
+        destBadge.textContent = `Last update: error`;
+      }
+    }
+
+    function updateNextLabel(){
+      const ct = video.currentTime || 0;
+      const next = timestamps.find(t=>!fired.has(keyOf(t)) && t.time > ct - EPS);
+      kvNext.textContent = next ? `${next.time.toFixed(2)}s (ball ${next.ballnumber})` : '—';
+    }
+
+    function updateBetFlag(){
+      // Show the last-known lock state at/behind current time
+      const ct = video.currentTime || 0;
+      let last = null;
+      for(const t of timestamps){
+        if(t.time <= ct + EPS) last = t; else break;
+      }
+      if(last){
+        betFlag.hidden = false;
+        betFlag.textContent = last.isbettinglocked ? '🔒 Betting Locked' : '🔓 Betting Open';
+        betFlag.style.borderColor = last.isbettinglocked ? 'rgba(231,76,60,.5)' : 'rgba(46,204,113,.5)';
+        betFlag.style.color = last.isbettinglocked ? '#e74c3c' : '#2ecc71';
+      } else {
+        betFlag.hidden = true;
+      }
+    }
+
+    function onTick(){
+      const ct = video.currentTime || 0;
+      kvCT.textContent = `${ct.toFixed(2)}s`;
+      kvRate.textContent = `${video.playbackRate.toFixed(2)}×`;
+
+      for(const t of timestamps){
+        const k = keyOf(t);
+        if(!fired.has(k) && ct + EPS >= t.time){
+          fired.add(k);
+          kvCounts.textContent = `${fired.size} / ${timestamps.length}`;
+          updateDestination(t);
+          renderList();
+        }
+      }
+      updateNextLabel();
+      updateBetFlag();
+    }
+
+    // UI actions
+    reloadBtn.addEventListener('click', loadSource);
+    resetBtn.addEventListener('click', ()=>{ fired.clear(); renderList(); log('Fired events reset.', 'warn'); });
+    simulateBtn.addEventListener('click', ()=>{
+      const next = timestamps.find(t=>!fired.has(keyOf(t)));
+      if(next){
+        fired.add(keyOf(next));
+        kvCounts.textContent = `${fired.size} / ${timestamps.length}`;
+        updateDestination(next);
+        renderList();
+      } else {
+        log('No pending timestamps to simulate.', 'warn');
+      }
+    });
+
+    // Video events
+    video.addEventListener('timeupdate', onTick);
+    video.addEventListener('ratechange', ()=>{ kvRate.textContent = `${video.playbackRate.toFixed(2)}×`; });
+    video.addEventListener('seeked', ()=>{ onTick(); log(`Seeked to ${video.currentTime.toFixed(2)}s`); });
+    video.addEventListener('loadedmetadata', ()=>{ log(`Video loaded. Duration: ${isFinite(video.duration)?video.duration.toFixed(2)+'s':'unknown'}`,'ok'); });
+    video.addEventListener('error', ()=>{
+      const code = (video.error && video.error.code) || 'unknown';
+      log(`❌ Video error — code ${code}. Check URL/MIME/CORS/permissions.`, 'err');
+    });
+
+    // Initial boot
+    loadSource();
+    log('Ready. Click ▶ to start playback.');
+  })();
+  </script>
+</body>
+</html>
